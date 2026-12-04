@@ -11,7 +11,7 @@ describe("AuthentikProvider", () => {
 
   it("maps an Authentik profile onto a Cal.com user", () => {
     const user = AuthentikProvider.profile({
-      sub: "abc123",
+      sub: "123",
       email: "hadis@warancloud.com",
       email_verified: true,
       given_name: "Hadis",
@@ -19,11 +19,15 @@ describe("AuthentikProvider", () => {
       picture: "https://auth.warancloud.com/media/x.png",
     });
     expect(user).toMatchObject({
-      id: "abc123",
+      id: 123,
       email: "hadis@warancloud.com",
       name: "Hadis Ali",
       image: "https://auth.warancloud.com/media/x.png",
     });
+  });
+
+  it("refuses a non-numeric sub (provider misconfigured away from user_id mode)", () => {
+    expect(() => AuthentikProvider.profile({ sub: "a1b2c3", email: "a@b.c" })).toThrow(/numeric sub/);
   });
 
   it("treats a missing email_verified claim as verified, but not an explicit false", () => {

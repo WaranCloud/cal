@@ -701,7 +701,7 @@ export const getOptions = ({
         if (!account.provider || !account.providerAccountId) {
           return { ...token, upId: user.profile?.upId ?? token.upId ?? null } as JWT;
         }
-        const idP = account.provider === "saml" ? IdentityProvider.SAML : IdentityProvider.GOOGLE;
+        const idP: IdentityProvider = mapIdentityProvider(account.provider);
 
         const existingUser = await prisma.user.findFirst({
           where: {

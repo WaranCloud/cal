@@ -49,8 +49,15 @@ export const AuthentikProvider: OAuthConfig<AuthentikProfile> = {
   client: { id_token_signed_response_alg: "RS256" },
   allowDangerousEmailAccountLinking: false,
   profile(profile) {
+    // Cal.com's User type wants a numeric id, and NextAuth stores this value as
+    // account.providerAccountId — so the provider must use Authentik's
+    // `user_id` sub mode (the numeric Authentik user pk), not a hashed sub.
+    const userId = Number(profile.sub);
+    if (!Number.isFinite(userId) || userId <= 0) {
+      throw new Error(`authentik: expected a numeric sub (user_id mode), got "${profile.sub}"`);
+    }
     return {
-      id: profile.sub,
+      id: userId,
       name:
         profile.name ||
         [profile.given_name, profile.family_name].filter(Boolean).join(" ") ||
