@@ -46,6 +46,8 @@ export type PageProps = inferSSRProps<typeof getServerSideProps>;
 export default function Login({
   csrfToken,
   isGoogleLoginEnabled,
+  isAuthentikLoginEnabled,
+  isAuthentikLoginOnly,
   isSAMLLoginEnabled,
   samlTenantID,
   samlProductID,
@@ -54,6 +56,8 @@ export default function Login({
   const searchParams = useCompatSearchParams();
   const { t } = useLocale();
   const router = useRouter();
+  // ?local=1 is the documented break-glass entry when SSO is the only login
+  const isLocalLoginHidden = isAuthentikLoginOnly && searchParams?.get("local") !== "1";
   const formSchema = z
     .object({
       email: z
@@ -190,14 +194,29 @@ export default function Login({
             ? !totpEmail
               ? TwoFactorFooter
               : ExternalTotpFooter
-            : process.env.NEXT_PUBLIC_DISABLE_SIGNUP !== "true" && searchParams?.get("register") !== "false"
-              ? LoginFooter
-              : null
+            : isLocalLoginHidden
+              ? null
+              : process.env.NEXT_PUBLIC_DISABLE_SIGNUP !== "true" && searchParams?.get("register") !== "false"
+                ? LoginFooter
+                : null
         }>
         <FormProvider {...methods}>
           {!twoFactorRequired && (
             <>
               <div className="stack-y-3">
+                {isAuthentikLoginEnabled && (
+                  <Button
+                    color="primary"
+                    className="justify-center w-full"
+                    disabled={formState.isSubmitting}
+                    data-testid="authentik"
+                    onClick={async (e) => {
+                      e.preventDefault();
+                      await signIn("authentik", { callbackUrl });
+                    }}>
+                    <span>{t("signin_with_authentik")}</span>
+                  </Button>
+                )}
                 {isGoogleLoginEnabled && (
                   <Button
                     color="primary"
@@ -225,7 +244,7 @@ export default function Login({
                   />
                 )}
               </div>
-              {(isGoogleLoginEnabled || displaySSOLogin) && (
+              {(isGoogleLoginEnabled || isAuthentikLoginEnabled || displaySSOLogin) && (
                 <div className="my-8">
                   <div className="flex relative items-center">
                     <div className="border-t border-subtle grow" />
@@ -239,7 +258,8 @@ export default function Login({
             </>
           )}
 
-          <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
+          {!isLocalLoginHidden && (
+            <form onSubmit={methods.handleSubmit(onSubmit)} noValidate data-testid="login-form">
             <div>
               <input defaultValue={csrfToken || undefined} type="hidden" hidden {...register("csrfToken")} />
             </div>
@@ -289,6 +309,7 @@ export default function Login({
               </Button>
             </div>
           </form>
+          )}
         </FormProvider>
       </AuthContainer>
       <AddToHomescreen />

@@ -51,6 +51,7 @@ import { IdentityProvider, MembershipRole, UserPermissionRole } from "@calcom/pr
 import { teamMetadataSchema, userMetadata } from "@calcom/prisma/zod-utils";
 
 import { getOrgUsernameFromEmail } from "../signup/utils/getOrgUsernameFromEmail";
+import { AUTHENTIK_PROVIDER_ID, AuthentikProvider, isAuthentikLoginEnabled } from "./authentik";
 import { ErrorCode } from "./ErrorCode";
 import { dub } from "./dub";
 import { validateSamlAccountConversion } from "./samlAccountLinking";
@@ -308,6 +309,10 @@ if (IS_GOOGLE_LOGIN_ENABLED) {
   );
 }
 
+if (isAuthentikLoginEnabled) {
+  providers.push(AuthentikProvider);
+}
+
 if (isSAMLLoginEnabled) {
   providers.push({
     id: "saml",
@@ -489,6 +494,7 @@ const mapIdentityProvider = (providerName: string) => {
   switch (providerName) {
     case "saml-idp":
     case "saml":
+    case AUTHENTIK_PROVIDER_ID:
       return IdentityProvider.SAML;
     default:
       return IdentityProvider.GOOGLE;
@@ -1025,7 +1031,7 @@ export const getOptions = ({
             existingUserWithEmail.identityProvider !== IdentityProvider.CAL
           ) {
             // Verify SAML IdP is authoritative before auto-merge
-            if (idP === IdentityProvider.SAML) {
+            if (idP === IdentityProvider.SAML && account.provider !== AUTHENTIK_PROVIDER_ID) {
               const samlTenant = getSamlTenant();
               const validation = await validateSamlAccountConversion(
                 samlTenant,
@@ -1051,7 +1057,7 @@ export const getOptions = ({
             !existingUserWithEmail.username
           ) {
             // Verify SAML IdP is authoritative before claiming invited user
-            if (idP === IdentityProvider.SAML) {
+            if (idP === IdentityProvider.SAML && account.provider !== AUTHENTIK_PROVIDER_ID) {
               const samlTenant = getSamlTenant();
               const validation = await validateSamlAccountConversion(samlTenant, user.email, "Invite→SAML");
               if (!validation.allowed) {
@@ -1094,7 +1100,7 @@ export const getOptions = ({
             }
 
             // Verify SAML IdP is authoritative before converting account
-            if (idP === IdentityProvider.SAML) {
+            if (idP === IdentityProvider.SAML && account.provider !== AUTHENTIK_PROVIDER_ID) {
               const samlTenant = getSamlTenant();
               const validation = await validateSamlAccountConversion(samlTenant, user.email, "CAL→SAML");
               if (!validation.allowed) {
@@ -1124,10 +1130,12 @@ export const getOptions = ({
             idP === IdentityProvider.SAML
           ) {
             // Verify SAML IdP is authoritative before converting account
-            const samlTenant = getSamlTenant();
-            const validation = await validateSamlAccountConversion(samlTenant, user.email, "Google→SAML");
-            if (!validation.allowed) {
-              return validation.errorUrl;
+            if (idP === IdentityProvider.SAML && account.provider !== AUTHENTIK_PROVIDER_ID) {
+              const samlTenant = getSamlTenant();
+              const validation = await validateSamlAccountConversion(samlTenant, user.email, "Google→SAML");
+              if (!validation.allowed) {
+                return validation.errorUrl;
+              }
             }
 
             await prisma.user.update({
